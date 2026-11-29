@@ -8,7 +8,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [2.0.0] - unreleased
+## [2.0.0] - 2026-11-29
 
 **Breaking release.** 2.0.0 speaks only the finlight API v3 (REST `/v3`, WebSocket `payloadVersion` 3,
 v3 webhooks). Code written for 1.x does not run unchanged. To stay on 1.x, require `finlight/client:^1.0`.
@@ -111,6 +111,7 @@ overlap, so method names, defaults and retry behaviour match across SDKs.
 - WebSocket streaming is deliberately out of scope for this client; use
   webhooks, or one of the SDKs built for long-lived connections.
 
-[Unreleased]: https://github.com/callbk/finlight-client-php/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/callbk/finlight-client-php/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/callbk/finlight-client-php/compare/v1.0.1...v2.0.0
 [1.0.1]: https://github.com/callbk/finlight-client-php/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/callbk/finlight-client-php/releases/tag/v1.0.0
