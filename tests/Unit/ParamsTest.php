@@ -182,7 +182,10 @@ final class ParamsTest extends TestCase
                 static fn () => $t->client->companies->getMany([0]),
                 static fn () => $t->client->companies->getMany(['1']), // @phpstan-ignore argument.type
             ],
-            'q' => [static fn () => $t->client->companies->search(str_repeat('é', 201))],
+            'q' => [
+                static fn () => $t->client->companies->search(''), // q xor ids: neither is a 400
+                static fn () => $t->client->companies->search(str_repeat('é', 201)),
+            ],
             'mic' => [static fn () => $t->client->companies->search('X', str_repeat('M', 33))],
             'link' => [static fn () => $t->client->articles->getByLink('')],
             'id' => [static fn () => $t->client->articles->get('')],
