@@ -29,8 +29,9 @@ final class CompaniesService
      */
     public function search(string $q, ?string $mic = null): CompanyList
     {
-        if ($q === '') {
-            // Exactly one of q or ids: an empty q is neither, which the server answers with 400.
+        if (trim($q, " \t\n\r\v\f") === '') {
+            // Exactly one of q or ids: the server trims q, so an empty q or one of only whitespace is
+            // neither, which the server answers with 400.
             throw new FinlightValidationException('finlight: q must not be empty', 'q');
         }
         if (Params::charLength($q) > 200) {

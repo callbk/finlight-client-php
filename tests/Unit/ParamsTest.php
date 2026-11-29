@@ -184,6 +184,7 @@ final class ParamsTest extends TestCase
             ],
             'q' => [
                 static fn () => $t->client->companies->search(''), // q xor ids: neither is a 400
+                static fn () => $t->client->companies->search(" \t\n"), // the server trims q
                 static fn () => $t->client->companies->search(str_repeat('é', 201)),
             ],
             'mic' => [static fn () => $t->client->companies->search('X', str_repeat('M', 33))],
