@@ -230,7 +230,9 @@ if (already_seen($result->eventId)) {         // deliveries can repeat: deduplic
     exit;
 }
 http_response_code(204);                      // answer within 5 s, work afterwards
-fastcgi_finish_request();
+if (function_exists('fastcgi_finish_request')) {
+    fastcgi_finish_request();             // PHP-FPM: send the answer now
+}
 process($result->data);
 ```
 
