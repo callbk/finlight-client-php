@@ -5,6 +5,10 @@
 [![PHP Version](https://img.shields.io/packagist/dependency-v/finlight/client/php)](https://packagist.org/packages/finlight/client)
 [![License](https://img.shields.io/packagist/l/finlight/client)](LICENSE)
 
+> **This is the 1.x line. It speaks the finlight API v2.** The current major, 2.x, speaks API v3 only. See the
+> [main branch](https://github.com/callbk/finlight-client-php) and the
+> [migration guide](https://docs.finlight.me/migration/v2-to-v3).
+
 PHP client for the [finlight.me](https://finlight.me) financial news API. Search market news enriched with sentiment scores and entity tags (tickers, ISIN, OpenFIGI), and verify inbound finlight webhooks.
 
 Full API reference: **[docs.finlight.me](https://docs.finlight.me)** · Get an API key: [app.finlight.me](https://app.finlight.me)
@@ -17,14 +21,12 @@ Full API reference: **[docs.finlight.me](https://docs.finlight.me)** · Get an A
 ## Installation
 
 ```bash
-composer require finlight/client
+composer require finlight/client:^1.0 guzzlehttp/guzzle
 ```
 
-If your project has no PSR-18 client yet, add one:
-
-```bash
-composer require finlight/client guzzlehttp/guzzle
-```
+Keep the `^1.0`: without it Composer installs 2.x, which speaks API v3 and does not run the code below.
+Guzzle is the PSR-18 HTTP client this library picks up automatically. Any other PSR-18 client works too
+(see [Bringing your own HTTP client](#bringing-your-own-http-client)).
 
 ## Quick start
 
@@ -229,9 +231,9 @@ Any PSR-18 client works. Inject it to control timeouts, proxies, middleware or l
 use Finlight\Config;
 use Finlight\FinlightClient;
 use GuzzleHttp\Client as Guzzle;
-use Nyholm\Psr7\Factory\Psr17Factory;
+use GuzzleHttp\Psr7\HttpFactory;
 
-$factory = new Psr17Factory();
+$factory = new HttpFactory();
 
 $client = new FinlightClient(
     new Config(apiKey: 'your-api-key'),

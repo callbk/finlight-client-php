@@ -6,6 +6,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-01
+
+### Changed
+
+- Docs only: pinned install line, README fixes; no code changes. The README now installs
+  `finlight/client:^1.0` with Guzzle (an unpinned install gets 2.x, which speaks API v3 only), says at the
+  top that 1.x speaks API v2, and the "Bringing your own HTTP client" example uses Guzzle's own PSR-17
+  factory instead of `nyholm/psr7`, which nothing installed. `FinlightClient::VERSION` is `1.0.2`.
+
 ## [1.0.1] - 2026-08-11
 
 ### Fixed
@@ -50,6 +59,7 @@ overlap, so method names, defaults and retry behaviour match across SDKs.
 - WebSocket streaming is deliberately out of scope for this client; use
   webhooks, or one of the SDKs built for long-lived connections.
 
-[Unreleased]: https://github.com/callbk/finlight-client-php/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/callbk/finlight-client-php/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/callbk/finlight-client-php/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/callbk/finlight-client-php/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/callbk/finlight-client-php/releases/tag/v1.0.0
