@@ -166,7 +166,7 @@ function ws_session(FinlightConfig $config): string
     if ($status !== 101) {
         throw new RuntimeException('dial refused with ' . $status);
     }
-    ws_send($socket, Subscribe::enriched(['query' => 'ticker:NVDA', 'language' => 'en', 'include' => ['companies']], 'php-smoke'));
+    ws_send($socket, Subscribe::enriched(['query' => 'ticker:NVDA', 'languages' => ['en'], 'include' => ['companies']], 'php-smoke'));
     $kinds = [];
     $deadline = microtime(true) + 15;
     while (microtime(true) < $deadline) {

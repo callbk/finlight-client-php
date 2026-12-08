@@ -131,6 +131,7 @@ $sources = $client->sources->list();
 本 SDK 没有 WebSocket 传输层。它为您自己的 socket 循环（例如 `ratchet/pawl` 或 `amphp/websocket-client`）构建消息并解析帧：
 
 ```php
+use Finlight\EventIdCache;
 use Finlight\FinlightApiException;
 use Finlight\Frame;
 use Finlight\Subscribe;
@@ -138,16 +139,22 @@ use Finlight\Subscribe;
 $headers = Subscribe::dialHeaders('YOUR_API_KEY');   // lowercase x-api-key; never put the key in the URL
 $subscribe = Subscribe::enriched([
     'query' => 'ticker:NVDA',
+    'languages' => ['en', 'de'],
     'include' => ['companies', 'events'],
     'includeUpdates' => true,
 ]);
+$seen = new EventIdCache();                          // one per stream, created outside your reconnect loop
 // dial wss://wss.finlight.me with $headers, then send $subscribe
 
 $frame = Frame::decode($text);                       // for every text frame you receive
 switch ($frame->kind()) {
     case Frame::CREATED:
     case Frame::UPDATED:
-        echo $frame->event()?->data?->title, "\n";
+        $event = $frame->event();
+        if ($event?->eventId !== null && !$seen->add($event->eventId)) {
+            break;                                   // seen before, for example the replay after a reconnect
+        }
+        echo $event?->data?->title, "\n";
         break;
     case Frame::PREEMPTED:
         echo $frame->preempted()?->reason, "\n";     // connection_limit: stop; quota_exceeded: wait 1 h
@@ -158,14 +165,27 @@ switch ($frame->kind()) {
 }
 ```
 
+- `Subscribe::enriched([...])` 接受 `articles->search()` 的 19 个过滤条件，名称和格式相同（`query`、`sources`、
+  `optInSources`、`excludeSources`、`sourceTypes`、`excludeSourceTypes`、`languages`、`tickers`、`countries`、
+  `categories`、`hasContent`、`roles`、`minRelevance`、`eventTypes`、`eventDirections`、`minImportance`、`sectors`、
+  `companyCountries`、`exchanges`），另有 `include` 和 `includeUpdates`。未设置（或为 `null`）的键不会发送；`false`、
+  `0` 和 `[]` 是有效值，会被发送。nonce 作为第二个参数传入。旧名称 `language` 和 `excludeEmptyContent` 在发送前就会被拒绝，
+  消息使用合同中的文字：`finlight: stream parameter "language": renamed to languages`。
 - `Subscribe::raw([...])` 为 `wss://wss.finlight.me/raw` 构建消息：未经富化的文章，键为 `query`、`sources`、
-  `excludeSources`、`sourceTypes`、`excludeSourceTypes`、`language`、`includeUpdates`。raw 没有 `include`。
+  `excludeSources`、`sourceTypes`、`excludeSourceTypes`、`languages`、`includeUpdates`。raw 没有 `include`，富化过滤条件会被拒绝
+  （`not available on raw: raw is delivered before tagging`）。
 - 两种流都接受 `sourceTypes` 和 `excludeSourceTypes`（`SourceType` 的值），与搜索相同。SDK 不检查这些值：
   遇到未知的值时，服务器发送 `VALIDATION_FAILED` 并关闭连接。
 - `Frame::decode()` 读取 v3 帧，以及服务器在您首次订阅之前发送的 v2 控制帧。类型：`created`、`updated`、`other`
-  （本 SDK 尚不认识的事件，跳过即可）、`admitted`、`pong`、`preempted`、`error`。
+  （本 SDK 尚不认识的事件，跳过即可）、`admitted`、`pong`、`preempted`、`error`。文章项（`$frame->event()`）还带有 `eventId`、`occurredAt`、`payloadVersion`，`article.updated` 还有
+  `changedFields`，均为帧中原样的值（帧里没有则为 `null`）。
+- 用 `EventIdCache` 去重（`add($eventId)` 对新 id 返回 `true`，对重复返回 `false`）。每个流（即每个订阅）一个缓存，并在重连和轮换时
+  保留同一个实例：服务器在每次之后都会重发最新的文章，`eventId` 不变。不要在并行的流之间共享缓存：`include` 不同的两个流，同一个
+  `eventId` 对应不同的数据。没有 `eventId` 的帧直接交付，无法去重。缓存最多保存 10,000 个 id（`EventIdCache::DEDUPE_CACHE_SIZE`），
+  先忘记最旧的；`new EventIdCache(0)` 关闭去重。更大的容量会被限制为 10,000 并发出警告（传入 PSR-3 `logger` 作为第二个参数时
+  写入该 logger，否则为 `E_USER_WARNING`）。
 - 循环规则：每 25 秒发送 `{"action":"ping","t":<epoch ms>}`。60 秒内没有收到任何形式的 pong，则关闭并重连。115 分钟后
-  打开新连接。每次重连后发送相同的订阅。按事件、`data.id` 和 `data` 的哈希去重。这些值在 `FinlightConfig` 中
+  打开新连接。每次重连后发送相同的订阅。按 `eventId` 去重（见下文）。这些值在 `FinlightConfig` 中
   （`pingInterval`、`watchdogTimeout`、`rotationInterval`）。
 - 到 115 分钟时，在旧连接仍然打开的情况下建立新连接并订阅，然后关闭旧连接。如果您的套餐已达到连接上限（例如上限为 1），
   旧连接仍被计入，新连接会被拒绝。如果这次连接被拒绝或失败（403、5xx、网络错误），请关闭旧连接，等待它的关闭回复（最多
@@ -302,7 +322,7 @@ $client = new FinlightClient(new FinlightConfig(
 | `pingInterval`、`watchdogTimeout`、`rotationInterval` | 25 秒、60 秒、115 分钟 | 用于您的 socket 循环 |
 | `reconnectBaseDelay`、`reconnectMaxDelay`、`longBackoff` | 1 秒、30 秒、60 秒 | 用于您的 socket 循环 |
 | `quotaReconnect`、`quotaReconnectInterval` | 开启、1 小时 | 用于您的 socket 循环 |
-| `searchFailedThreshold`、`dedupeCacheSize` | 5、1000 | 用于您的 socket 循环 |
+| `searchFailedThreshold`、`dedupeCacheSize` | 5、10000 | 用于您的 socket 循环 |
 | `maxMessageBytes`、`connectTimeout` | 32 MiB、30 秒 | 用于您的 socket 循环 |
 | `logger` | 静默 | PSR-3 |
 | `clock` | 系统时钟 | PSR-20；带 `sleep()` 的时钟用于等待 |
@@ -319,7 +339,7 @@ $client = new FinlightClient(new FinlightConfig(
 
 ## Data notes
 
-- 旧文章的 `publishedAt` 可能是 `"1970-01-01T00:00:00.000Z"`，按原样交付。
+- `publishedAt` 不再是 epoch 0：来源没有可用时间时，服务器发送 `firstSeenAt` 的值；两者都没有则为 `null`。按原样交付。
 - 空文本以 `null` 返回（`summary`、`content`）。
 - 在角色功能出现之前打标签的文章，`role` 和 `relevance` 为 `null`，`events` 为 `[]`。
 - 对于在 id 出现之前编入索引的文章，`articles->get($id)` 返回 404。请使用 `getByLink()`。
@@ -342,6 +362,7 @@ $client = new FinlightClient(new FinlightConfig(
 | `includeContent`、`includeEntities` | `'include' => ['content', 'companies', 'events']` |
 | `OrderBy::PublishDate`、`SortOrder::Desc`（枚举） | `'orderBy' => 'publishedAt'`、`'order' => 'desc'`（字符串） |
 | `language` | `languages`（列表） |
+| `excludeEmptyContent` | `hasContent`（`true` 只保留有正文的文章） |
 | `$article->publishDate`、`createdAt`、`revisedDate`（DateTime） | `publishedAt`、`firstSeenAt`、`revisedAt`（字符串）、`publishedAtTime()` |
 | `$article->images` | `$article->media[]->url` |
 | `$article->source`（字符串） | `$article->source->domain` |

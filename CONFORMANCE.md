@@ -13,6 +13,12 @@ How the cases run in PHP:
   sends, `Frame::decode()` reads what the server sends, and a reference loop without I/O
   (`tests/Support/SessionModel.php`) applies the connection rules from the README to reach the outcome.
   S-02 writes the dial headers to a TCP listener on 127.0.0.1 and reads the raw bytes.
+- Dedupe on eventId (S-03, S-04, S-33, S-34) is the public `EventIdCache`: the reference loop holds one
+  instance for the whole session and calls `add()` for each article frame, which is what the README tells
+  you to do in your own loop. A frame that `add()` refuses is the `duplicateDropped` outcome.
+- S-30 and S-31 show frames that no SDK may send (the v2 name `language`, the REST-only key `limit`).
+  `Subscribe` refuses both locally, so these sessions count as refused, like S-06 to S-08. S-32 sends a
+  query the server cannot parse; `Subscribe` does not parse queries, so the test checks the decoded error.
 - S-29: `Subscribe` does not check vocabularies, so it builds the frame with the unknown `sourceTypes` value;
   the test checks the server's `VALIDATION_FAILED` as decoded (field `sourceTypes`, `allowedValues`).
 
@@ -20,10 +26,11 @@ What the S cases verify of the SDK itself (PHP stops at the decoder level, by ow
 
 - Rows without a mark: the outcome comes from SDK code (`Subscribe`, `Frame::decode()`, the decoded
   `FinlightApiException` and its kind).
-- `(part ref)`: the SDK decodes the frame (preempt reason, error code and its exception class); the
-  reconnect class that follows is decided by the reference loop in `tests/Support/SessionModel.php`.
+- `(part ref)`: the SDK decodes the frame (preempt reason, error code and its exception class, eventId) and
+  dedupes it; the reconnect class or the rotation that follows is decided by the reference loop in
+  `tests/Support/SessionModel.php`.
 - `(ref)`: decoder level only. The outcome is decided by the reference loop in `tests/Support`, not by
-  code in `src/`. S-04 (dedupe), S-16 (watchdog) and S-18 (rotation) are loop rules; S-19 to S-28
+  code in `src/`. S-16 (watchdog) and S-18 (rotation) are loop rules; S-19 to S-28
   (refused dials: status and body, long wait, takeover hint, hourly quota wait) have no SDK code
   at all, since PHP has no transport that dials. S-02 only shows that `Subscribe::dialHeaders()` uses
   lowercase names; the bytes are written by the test. These cases document the rules the README
@@ -38,7 +45,7 @@ What the S cases verify of the SDK itself (PHP stops at the decoder level, by ow
 | D-04 | Every include requested, no entitlement | `DecodeTest::testDecodeFixture#D-04` |
 | D-05 | events requested and entitled, companies not requested | `DecodeTest::testDecodeFixture#D-05` |
 | D-06 | events and companies requested, entityAccess missing | `DecodeTest::testDecodeFixture#D-06` |
-| D-07 | Legacy values delivered as they are | `DecodeTest::testDecodeFixture#D-07` |
+| D-07 | Legacy values | `DecodeTest::testDecodeFixture#D-07` |
 | D-08 | Non-ASCII text | `DecodeTest::testDecodeFixture#D-08` |
 | D-09 | Sentiment with a null label, event with null direction/importance/confidence, companies [] | `DecodeTest::testDecodeFixture#D-09` |
 | D-10 | Decode matrix (include x entitlements x enriched/raw) | `DecodeTest::testMatrix#D-10.*` |
@@ -58,7 +65,7 @@ What the S cases verify of the SDK itself (PHP stops at the decoder level, by ow
 | R-09 | companies.get with If-None-Match answers 304 | `RequestsTest::testRequestFixture#R-09` |
 | R-10 | sources.list with fullArticleAccess | `RequestsTest::testRequestFixture#R-10` |
 | R-11 | sources.list without fullArticleAccess | `RequestsTest::testRequestFixture#R-11` |
-| R-12 | An unknown request key is dropped silently by the server | `RequestsTest::testRequestFixture#R-12` |
+| R-12 | An unknown request key is rejected by the server | `RequestsTest::testRequestFixture#R-12` |
 | R-13 | WebSocket subscribe frame, enriched | `RequestsTest::testRequestFixture#R-13` |
 | R-14 | WebSocket subscribe frame, raw | `RequestsTest::testRequestFixture#R-14` |
 | P-01 | Three-page cursor walk | `PaginationTest::testThreePageWalk` |
@@ -111,7 +118,7 @@ What the S cases verify of the SDK itself (PHP stops at the decoder level, by ow
 | S-01 | Ping before subscribe gets a v2 pong; after the v3 subscribe pongs are v3 | `SessionsTest::testSession#S-01` |
 | S-02 | Lowercase x-api-key on the wire (ref) | `WsRawBytesTest::testLowercaseApiKeyOnTheWire` |
 | S-03 | connection.admitted echoes the nonce; a re-subscribe re-admits only with the same nonce | `SessionsTest::testSession#S-03` |
-| S-04 | article.created then article.updated for the same id, then an exact duplicate (ref) | `SessionsTest::testSession#S-04` |
+| S-04 | article.created then article.updated for the same id, then an exact duplicate (part ref) | `SessionsTest::testSession#S-04` |
 | S-05 | An unknown event name arrives | `SessionsTest::testSession#S-05` |
 | S-06 | connection.error PING_ON_DEFAULT_ROUTE | `SessionsTest::testSession#S-06` |
 | S-07 | VALIDATION_FAILED for a v2 key in a v3 subscribe | `SessionsTest::testSession#S-07` |
@@ -137,6 +144,11 @@ What the S cases verify of the SDK itself (PHP stops at the decoder level, by ow
 | S-27 | connection.preempted, reason quota_exceeded, with quotaReconnect turned off (ref) | `SessionsTest::testSession#S-27` |
 | S-28 | Dial refused: WebSocket quota exhausted, with quotaReconnect turned off (ref) | `SessionsTest::testSession#S-28` |
 | S-29 | VALIDATION_FAILED for an unknown sourceTypes value | `SessionsTest::testSession#S-29` |
+| S-30 | VALIDATION_FAILED for the v2 name language | `SessionsTest::testSession#S-30` |
+| S-31 | VALIDATION_FAILED for a REST-only key on a stream | `SessionsTest::testSession#S-31` |
+| S-32 | VALIDATION_FAILED for a query that does not parse | `SessionsTest::testSession#S-32` |
+| S-33 | Rotation: the replayed initial push carries the eventId of the live article.created (part ref) | `SessionsTest::testSession#S-33` |
+| S-34 | Two article.updated frames with identical data and different occurredAt (part ref) | `SessionsTest::testSession#S-34` |
 
 Total: 106 cases. 92 verify SDK code, 4 of them only up to the decoded frame `(part ref)`; 14 are
 marked `(ref)` and verify only the reference loop in `tests/Support`.

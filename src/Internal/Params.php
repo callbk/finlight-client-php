@@ -17,16 +17,19 @@ use Finlight\FinlightValidationException;
  */
 final class Params
 {
-    /** @var array<string, string> wire name => kind, in the order they are written */
-    public const SEARCH = [
+    /**
+     * The 19 filters of POST /v3/articles/search (contract 2.2) in contract order: the one list
+     * search and the enriched stream are built from.
+     *
+     * @var array<string, string> wire name => kind
+     */
+    public const FILTERS = [
         'query' => 'string',
         'sources' => 'strings',
         'optInSources' => 'strings',
         'excludeSources' => 'strings',
         'sourceTypes' => 'strings',
         'excludeSourceTypes' => 'strings',
-        'from' => 'time',
-        'to' => 'time',
         'languages' => 'languages',
         'tickers' => 'strings',
         'countries' => 'strings',
@@ -40,6 +43,27 @@ final class Params
         'sectors' => 'strings',
         'companyCountries' => 'strings',
         'exchanges' => 'strings',
+    ];
+
+    /**
+     * The subset of FILTERS a raw stream takes (contract 3.2): raw is delivered before tagging.
+     * Same kinds as FILTERS; a test pins that.
+     *
+     * @var array<string, string>
+     */
+    public const RAW_FILTERS = [
+        'query' => 'string',
+        'sources' => 'strings',
+        'excludeSources' => 'strings',
+        'sourceTypes' => 'strings',
+        'excludeSourceTypes' => 'strings',
+        'languages' => 'languages',
+    ];
+
+    /** @var array<string, string> filters, then the channel keys of the search body */
+    public const SEARCH = self::FILTERS + [
+        'from' => 'time',
+        'to' => 'time',
         'orderBy' => 'string',
         'order' => 'string',
         'limit' => 'limit',
@@ -47,48 +71,32 @@ final class Params
         'include' => 'include',
     ];
 
-    /** @var array<string, string> */
-    public const STREAM = [
+    /** @var array<string, string> filters, then the channel keys of an enriched subscribe */
+    public const STREAM = self::FILTERS + [
         'include' => 'include',
-        'query' => 'string',
-        'sources' => 'strings',
-        'excludeSources' => 'strings',
-        'optInSources' => 'strings',
-        'language' => 'string',
-        'tickers' => 'strings',
-        'countries' => 'strings',
-        'categories' => 'strings',
-        'sourceTypes' => 'strings',
-        'excludeSourceTypes' => 'strings',
-        'excludeEmptyContent' => 'bool',
         'includeUpdates' => 'bool',
     ];
 
-    /** @var array<string, string> raw streams know no include and no enriched-only keys */
-    public const RAW_STREAM = [
-        'query' => 'string',
-        'sources' => 'strings',
-        'excludeSources' => 'strings',
-        'sourceTypes' => 'strings',
-        'excludeSourceTypes' => 'strings',
-        'language' => 'string',
+    /** @var array<string, string> raw streams know no include and no enrichment filters */
+    public const RAW_STREAM = self::RAW_FILTERS + [
         'includeUpdates' => 'bool',
     ];
 
     /**
      * @param array<string, string> $fields
      * @param array<mixed>          $params
+     * @param string                $channel search, stream or raw (names the table and the texts of key errors)
      *
      * @return array<string, mixed>
      */
-    public static function build(array $fields, array $params, string $what): array
+    public static function build(array $fields, array $params, string $channel): array
     {
+        if ($channel === KeyIssues::RAW && array_key_exists('include', $params)) {
+            throw KeyIssues::rawInclude($params['include']);
+        }
         foreach (array_keys($params) as $key) {
             if (!is_string($key) || !array_key_exists($key, $fields)) {
-                throw new FinlightValidationException(
-                    sprintf('finlight: unknown %s parameter "%s"', $what, (string) $key),
-                    (string) $key,
-                );
+                throw KeyIssues::error($channel, (string) $key);
             }
         }
         $out = [];

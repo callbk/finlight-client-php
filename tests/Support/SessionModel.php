@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Finlight\Tests\Support;
 
+use Finlight\EventIdCache;
 use Finlight\FinlightApiException;
 use Finlight\FinlightConfig;
 use Finlight\FinlightNetworkException;
@@ -50,8 +51,8 @@ final class SessionModel
 
     private int $lastPingAt = 0;
 
-    /** @var array<string, true> dedupe keys: event|id|sha256(data) */
-    private array $seen = [];
+    /** One cache for the whole session (one logical subscription): it survives reconnects and rotation. */
+    private readonly EventIdCache $seen;
 
     private int $searchFailed = 0;
 
@@ -70,6 +71,7 @@ final class SessionModel
 
     public function __construct(private readonly FinlightConfig $config, private readonly bool $autoPong = false)
     {
+        $this->seen = new EventIdCache();
     }
 
     public function dialed(): void
@@ -181,13 +183,11 @@ final class SessionModel
                 }
                 $this->searchFailed = 0;
                 $this->attempt = 0;
-                $key = $event->event . '|' . $article->id . '|' . hash('sha256', Wire::canonical($event->rawJson()['data'] ?? null));
-                if (isset($this->seen[$key])) {
-                    $this->outcomes[] = ['outcome' => 'duplicateDropped', 'id' => $article->id];
+                if ($event->eventId !== null && !$this->seen->add($event->eventId)) {
+                    $this->outcomes[] = ['outcome' => 'duplicateDropped', 'kind' => $event->kind, 'eventId' => $event->eventId, 'id' => $article->id];
                     break;
                 }
-                $this->seen[$key] = true;
-                $this->outcomes[] = ['outcome' => 'item', 'kind' => $event->kind, 'id' => $article->id, 'article' => $article];
+                $this->outcomes[] = ['outcome' => 'item', 'kind' => $event->kind, 'eventId' => $event->eventId, 'id' => $article->id, 'article' => $article];
                 break;
             case Frame::PREEMPTED:
                 $info = $frame->preempted();

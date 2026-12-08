@@ -136,6 +136,7 @@ $sources = $client->sources->list();
 메시지를 만들고 프레임을 읽습니다.
 
 ```php
+use Finlight\EventIdCache;
 use Finlight\FinlightApiException;
 use Finlight\Frame;
 use Finlight\Subscribe;
@@ -143,16 +144,22 @@ use Finlight\Subscribe;
 $headers = Subscribe::dialHeaders('YOUR_API_KEY');   // lowercase x-api-key; never put the key in the URL
 $subscribe = Subscribe::enriched([
     'query' => 'ticker:NVDA',
+    'languages' => ['en', 'de'],
     'include' => ['companies', 'events'],
     'includeUpdates' => true,
 ]);
+$seen = new EventIdCache();                          // one per stream, created outside your reconnect loop
 // dial wss://wss.finlight.me with $headers, then send $subscribe
 
 $frame = Frame::decode($text);                       // for every text frame you receive
 switch ($frame->kind()) {
     case Frame::CREATED:
     case Frame::UPDATED:
-        echo $frame->event()?->data?->title, "\n";
+        $event = $frame->event();
+        if ($event?->eventId !== null && !$seen->add($event->eventId)) {
+            break;                                   // seen before, for example the replay after a reconnect
+        }
+        echo $event?->data?->title, "\n";
         break;
     case Frame::PREEMPTED:
         echo $frame->preempted()?->reason, "\n";     // connection_limit: stop; quota_exceeded: wait 1 h
@@ -163,15 +170,31 @@ switch ($frame->kind()) {
 }
 ```
 
+- `Subscribe::enriched([...])`는 `articles->search()`의 필터 19개를 같은 이름과 형식으로 받습니다(`query`, `sources`,
+  `optInSources`, `excludeSources`, `sourceTypes`, `excludeSourceTypes`, `languages`, `tickers`, `countries`,
+  `categories`, `hasContent`, `roles`, `minRelevance`, `eventTypes`, `eventDirections`, `minImportance`, `sectors`,
+  `companyCountries`, `exchanges`). 여기에 `include`와 `includeUpdates`가 더해집니다. 설정하지 않은(또는 `null`인) 키는
+  보내지 않습니다. `false`, `0`, `[]`는 값이므로 전송됩니다. nonce는 두 번째 인자로 넘깁니다. 이전 이름인 `language`와
+  `excludeEmptyContent`는 전송 전에 거부되며, 메시지에 계약서의 문구가 들어갑니다:
+  `finlight: stream parameter "language": renamed to languages`.
 - `Subscribe::raw([...])`는 `wss://wss.finlight.me/raw`용 메시지를 만듭니다. 보강 전 기사이며, 키는 `query`, `sources`,
-  `excludeSources`, `sourceTypes`, `excludeSourceTypes`, `language`, `includeUpdates`입니다. raw에는 `include`가 없습니다.
+  `excludeSources`, `sourceTypes`, `excludeSourceTypes`, `languages`, `includeUpdates`입니다. raw에는 `include`가 없고,
+  보강용 필터는 거부됩니다(`not available on raw: raw is delivered before tagging`).
 - 두 스트림 모두 검색과 같이 `sourceTypes`와 `excludeSourceTypes`(`SourceType` 값)를 받습니다. SDK는 값을 검사하지
   않습니다. 알 수 없는 값이면 서버가 `VALIDATION_FAILED`를 보내고 연결을 닫습니다.
 - `Frame::decode()`는 v3 프레임과, 첫 구독 전에 서버가 보내는 v2 형식의 제어 프레임을 읽습니다. 종류: `created`,
   `updated`, `other`(이 SDK가 모르는 이벤트, 건너뛰세요), `admitted`, `pong`, `preempted`, `error`.
+  기사 항목(`$frame->event()`)은 `eventId`, `occurredAt`, `payloadVersion`, `article.updated`에서는 `changedFields`도
+  담고 있으며, 프레임에 적힌 그대로의 값입니다(프레임에 없으면 `null`).
+- `EventIdCache`로 중복을 걸러냅니다(`add($eventId)`는 새 id면 `true`, 중복이면 `false`를 반환합니다). 캐시는 스트림
+  (구독)마다 하나를 두고, 재연결과 교체를 거쳐도 같은 인스턴스를 유지하세요. 서버는 그때마다 최신 기사를 같은 `eventId`로
+  다시 보냅니다. 병렬 스트림끼리 캐시를 공유하면 안 됩니다. `include`가 다른 두 스트림에서는 같은 `eventId`가 서로 다른
+  데이터를 가리킵니다. `eventId`가 없는 프레임은 걸러낼 기준이 없으므로 그대로 전달합니다. 캐시는 id를 최대 10,000개
+  (`EventIdCache::DEDUPE_CACHE_SIZE`) 보관하고 가장 오래된 것부터 잊습니다. `new EventIdCache(0)`은 중복 제거를 끕니다. 더 큰
+  용량은 10,000으로 제한되고 경고가 나옵니다(두 번째 인자로 PSR-3 `logger`를 넘기면 거기에, 아니면 `E_USER_WARNING`).
 - 루프 규칙: 25초마다 `{"action":"ping","t":<epoch ms>}`를 보냅니다. 60초 동안 어떤 형식의 pong도 오지 않으면 닫고 다시
-  연결합니다. 115분 후에는 새 연결을 엽니다. 다시 연결할 때마다 같은 구독을 보냅니다. 이벤트, `data.id`, `data`의 해시로
-  중복을 걸러냅니다. 이 값들은 `FinlightConfig`(`pingInterval`, `watchdogTimeout`, `rotationInterval`)에 있습니다.
+  연결합니다. 115분 후에는 새 연결을 엽니다. 다시 연결할 때마다 같은 구독을 보냅니다. `eventId`로
+  중복을 걸러냅니다(아래 참조). 이 값들은 `FinlightConfig`(`pingInterval`, `watchdogTimeout`, `rotationInterval`)에 있습니다.
 - 115분이 되면 이전 연결을 연 채로 새 연결을 열고 구독한 다음 이전 연결을 닫습니다. 요금제가 연결 한도에 도달해
   있으면(예: 한도 1) 이전 연결이 아직 계산되어 새 연결이 거부됩니다. 이 연결이 거부되거나 실패하면(403, 5xx, 네트워크
   오류) 이전 연결을 닫고 그 close 응답을 기다린 뒤(최대 5초) 바로 다시 연결합니다. 이 거부는 보고하지 않습니다. 이
@@ -312,7 +335,7 @@ $client = new FinlightClient(new FinlightConfig(
 | `pingInterval`, `watchdogTimeout`, `rotationInterval` | 25초, 60초, 115분 | 소켓 루프용 |
 | `reconnectBaseDelay`, `reconnectMaxDelay`, `longBackoff` | 1초, 30초, 60초 | 소켓 루프용 |
 | `quotaReconnect`, `quotaReconnectInterval` | 켜짐, 1시간 | 소켓 루프용 |
-| `searchFailedThreshold`, `dedupeCacheSize` | 5, 1000 | 소켓 루프용 |
+| `searchFailedThreshold`, `dedupeCacheSize` | 5, 10000 | 소켓 루프용 |
 | `maxMessageBytes`, `connectTimeout` | 32 MiB, 30초 | 소켓 루프용 |
 | `logger` | 출력 없음 | PSR-3 |
 | `clock` | 시스템 시계 | PSR-20. `sleep()`이 있는 시계는 대기에 사용됩니다 |
@@ -330,7 +353,7 @@ PSR-3 `logger`를 넘기면 SDK의 동작을 볼 수 있습니다. 넘기지 않
 
 ## Data notes
 
-- 오래된 기사는 `publishedAt`이 `"1970-01-01T00:00:00.000Z"`일 수 있습니다. 보낸 그대로 전달됩니다.
+- `publishedAt`은 더 이상 epoch 0이 아닙니다. 출처에 쓸 만한 시각이 없으면 서버가 `firstSeenAt` 값을 보내고, 둘 다 없으면 `null`입니다. 보낸 그대로 전달됩니다.
 - 빈 텍스트는 `null`로 옵니다(`summary`, `content`).
 - 역할 기능 이전에 태깅된 기사는 `role`과 `relevance`가 `null`이고 `events`가 `[]`입니다.
 - id 도입 전에 색인된 기사는 `articles->get($id)`가 404입니다. `getByLink()`를 쓰세요.
@@ -353,6 +376,7 @@ PSR-3 `logger`를 넘기면 SDK의 동작을 볼 수 있습니다. 넘기지 않
 | `includeContent`, `includeEntities` | `'include' => ['content', 'companies', 'events']` |
 | `OrderBy::PublishDate`, `SortOrder::Desc` (열거형) | `'orderBy' => 'publishedAt'`, `'order' => 'desc'` (문자열) |
 | `language` | `languages` (목록) |
+| `excludeEmptyContent` | `hasContent` (`true`이면 본문이 있는 기사만) |
 | `$article->publishDate`, `createdAt`, `revisedDate` (DateTime) | `publishedAt`, `firstSeenAt`, `revisedAt` (문자열), `publishedAtTime()` |
 | `$article->images` | `$article->media[]->url` |
 | `$article->source` (문자열) | `$article->source->domain` |

@@ -69,8 +69,8 @@ final class Frame
             $fields = Json::isObject($data) ? $data : [];
 
             return match ($event) {
-                StreamEventName::ARTICLE_CREATED => new self(self::CREATED, $obj, new StreamEvent(StreamEventKind::CREATED, $event, Article::fromJson($data, 'data'), $obj)),
-                StreamEventName::ARTICLE_UPDATED => new self(self::UPDATED, $obj, new StreamEvent(StreamEventKind::UPDATED, $event, Article::fromJson($data, 'data'), $obj)),
+                StreamEventName::ARTICLE_CREATED => new self(self::CREATED, $obj, self::articleEvent(StreamEventKind::CREATED, $event, $data, $obj)),
+                StreamEventName::ARTICLE_UPDATED => new self(self::UPDATED, $obj, self::articleEvent(StreamEventKind::UPDATED, $event, $data, $obj)),
                 StreamEventName::CONNECTION_ADMITTED => new self(self::ADMITTED, $obj, admitted: self::admittedFrom($fields)),
                 StreamEventName::CONNECTION_PONG => new self(self::PONG, $obj),
                 StreamEventName::CONNECTION_PREEMPTED => new self(self::PREEMPTED, $obj, preempted: self::preemptedFrom($fields)),
@@ -139,6 +139,39 @@ final class Frame
     public function rawJson(): array
     {
         return $this->raw;
+    }
+
+    /**
+     * An article frame with the envelope fields of contract 3.3. Each is null when the key is
+     * missing or has another type; a frame is never refused for them.
+     *
+     * @param array<string, mixed> $obj
+     */
+    private static function articleEvent(string $kind, string $event, mixed $data, array $obj): StreamEvent
+    {
+        $changed = $obj['changedFields'] ?? null;
+        $fields = null;
+        if (is_array($changed) && array_is_list($changed)) {
+            $fields = [];
+            foreach ($changed as $name) {
+                if (!is_string($name)) {
+                    $fields = null;
+                    break;
+                }
+                $fields[] = $name;
+            }
+        }
+
+        return new StreamEvent(
+            $kind,
+            $event,
+            Article::fromJson($data, 'data'),
+            $obj,
+            self::str($obj['eventId'] ?? null),
+            self::str($obj['occurredAt'] ?? null),
+            self::int($obj['payloadVersion'] ?? null),
+            $fields,
+        );
     }
 
     /**

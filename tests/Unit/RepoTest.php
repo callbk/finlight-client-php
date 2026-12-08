@@ -19,7 +19,7 @@ final class RepoTest extends TestCase
     private const PUBLIC = [
         'AdmittedInfo', 'Article', 'ArticlePage', 'ArticleSource', 'ArticlesService', 'CacheInfo', 'Company',
         'CompaniesService', 'CompanyList', 'CompanyRecord', 'CompanyRole', 'ConnectionErrorCode',
-        'CursorInvalidException', 'CursorMismatchException', 'EventDirection', 'EventTag', 'EventType',
+        'CursorInvalidException', 'CursorMismatchException', 'EventDirection', 'EventIdCache', 'EventTag', 'EventType',
         'FieldIssue', 'FinlightApiException', 'FinlightClient', 'FinlightConfig', 'FinlightDecodeException',
         'FinlightException', 'FinlightNetworkException', 'FinlightTimeoutException', 'FinlightValidationException',
         'ForbiddenException', 'Frame', 'Importance', 'IncludeBlock', 'InternalServerException', 'Listing', 'Media',

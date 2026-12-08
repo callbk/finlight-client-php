@@ -62,6 +62,8 @@ final class ExamplesTest extends TestCase
         self::assertStringContainsString('"payloadVersion":3', $out);
         self::assertStringContainsString('created: First', $out);
         self::assertStringContainsString('updated: First, updated', $out);
+        self::assertStringContainsString('dropped a duplicate: evt_1', $out);
+        self::assertSame(1, substr_count($out, 'created: First'), 'the replay is not delivered twice');
         self::assertStringContainsString('do not reconnect', $out);
         self::assertStringNotContainsString(Kit::KEY, $out);
     }

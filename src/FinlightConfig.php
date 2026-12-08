@@ -55,6 +55,9 @@ final class FinlightConfig implements \JsonSerializable
     /** The API key, kept where no dump of the config reaches it; see __get(). */
     private readonly Secret $secret;
 
+    /** Capacity for EventIdCache in your socket loop: 10000 by default, 0 turns dedupe off, more is capped. */
+    public readonly int $dedupeCacheSize;
+
     public function __construct(
         #[\SensitiveParameter]
         string $apiKey,
@@ -78,7 +81,7 @@ final class FinlightConfig implements \JsonSerializable
         public readonly bool $quotaReconnect = true,
         public readonly float $quotaReconnectInterval = 3600.0,
         public readonly int $searchFailedThreshold = 5,
-        public readonly int $dedupeCacheSize = 1000,
+        int $dedupeCacheSize = EventIdCache::DEDUPE_CACHE_SIZE,
         public readonly int $maxMessageBytes = 32 * 1024 * 1024,
         public readonly float $connectTimeout = 30.0,
         public readonly ?LoggerInterface $logger = null,
@@ -122,6 +125,16 @@ final class FinlightConfig implements \JsonSerializable
                 throw new FinlightValidationException(sprintf('finlight: %s must not be negative', $name), $name);
             }
         }
+        if ($dedupeCacheSize > EventIdCache::DEDUPE_CACHE_SIZE) {
+            $message = sprintf('finlight: dedupeCacheSize %d is above the maximum; using %d', $dedupeCacheSize, EventIdCache::DEDUPE_CACHE_SIZE);
+            if ($logger !== null) {
+                $logger->warning($message);
+            } else {
+                trigger_error($message, \E_USER_WARNING);
+            }
+            $dedupeCacheSize = EventIdCache::DEDUPE_CACHE_SIZE;
+        }
+        $this->dedupeCacheSize = $dedupeCacheSize;
         foreach (['maxPages' => $maxPages, 'searchFailedThreshold' => $searchFailedThreshold, 'maxResponseBytes' => $maxResponseBytes] as $name => $value) {
             if ($value < 1) {
                 throw new FinlightValidationException(sprintf('finlight: %s must be at least 1', $name), $name);
