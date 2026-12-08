@@ -35,18 +35,14 @@ final class EventIdCache implements \Countable
     private array $ids = [];
 
     /**
-     * A capacity above DEDUPE_CACHE_SIZE is capped to it and warns once: through $logger when you
-     * pass one, else as E_USER_WARNING. A negative capacity counts as 0.
+     * A capacity above DEDUPE_CACHE_SIZE is capped to it; with a $logger it warns once, without
+     * one the cap is silent. A negative capacity counts as 0.
      */
     public function __construct(int $capacity = self::DEDUPE_CACHE_SIZE, ?LoggerInterface $logger = null)
     {
         if ($capacity > self::DEDUPE_CACHE_SIZE) {
             $message = sprintf('finlight: capacity %d is above the maximum; using %d', $capacity, self::DEDUPE_CACHE_SIZE);
-            if ($logger !== null) {
-                $logger->warning($message);
-            } else {
-                trigger_error($message, \E_USER_WARNING);
-            }
+            $logger?->warning($message);
             $capacity = self::DEDUPE_CACHE_SIZE;
         }
         $this->capacity = max(0, $capacity);

@@ -34,7 +34,7 @@ final class Subscribe
      * eventTypes, eventDirections, minImportance, sectors, companyCountries, exchanges), include and
      * includeUpdates. Without includeUpdates no article.updated is ever delivered. Value shapes are
      * checked as in search; vocabularies (SourceType values, ...) are not: the server answers an
-     * unknown value with VALIDATION_FAILED. A key that is not set is left out; false, 0 and [] are
+     * unknown value with VALIDATION_FAILED. A key that is not set is left out (an empty include too); false, 0 and [] are
      * values and go out. The nonce is the second argument, not a key.
      *
      * @param array<string, mixed> $params

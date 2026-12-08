@@ -153,7 +153,7 @@ final class EventIdCacheTest extends TestCase
         self::assertSame(500, (new EventIdCache(500))->capacity());
     }
 
-    public function testWithoutALoggerTheWarningIsAnUserWarning(): void
+    public function testWithoutALoggerTheCapIsSilent(): void
     {
         $seen = [];
         set_error_handler(static function (int $level, string $message) use (&$seen): bool {
@@ -163,11 +163,13 @@ final class EventIdCacheTest extends TestCase
         });
         try {
             $cache = new EventIdCache(10001);
+            $config = new FinlightConfig('k', dedupeCacheSize: 50000);
         } finally {
             restore_error_handler();
         }
         self::assertSame(10000, $cache->capacity());
-        self::assertSame([[\E_USER_WARNING, 'finlight: capacity 10001 is above the maximum; using 10000']], $seen);
+        self::assertSame(10000, $config->dedupeCacheSize);
+        self::assertSame([], $seen, 'no logger, no warning');
     }
 
     public function testTheConfigKeyDefaultsToTheConstantAndIsCappedWithOneWarning(): void

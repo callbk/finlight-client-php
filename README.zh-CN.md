@@ -169,7 +169,7 @@ switch ($frame->kind()) {
   `optInSources`、`excludeSources`、`sourceTypes`、`excludeSourceTypes`、`languages`、`tickers`、`countries`、
   `categories`、`hasContent`、`roles`、`minRelevance`、`eventTypes`、`eventDirections`、`minImportance`、`sectors`、
   `companyCountries`、`exchanges`），另有 `include` 和 `includeUpdates`。未设置（或为 `null`）的键不会发送；`false`、
-  `0` 和 `[]` 是有效值，会被发送。nonce 作为第二个参数传入。旧名称 `language` 和 `excludeEmptyContent` 在发送前就会被拒绝，
+  `0` 和 `[]` 是有效值，会被发送（空的 `include` 不会发送）。nonce 作为第二个参数传入。旧名称 `language` 和 `excludeEmptyContent` 在发送前就会被拒绝，
   消息使用合同中的文字：`finlight: stream parameter "language": renamed to languages`。
 - `Subscribe::raw([...])` 为 `wss://wss.finlight.me/raw` 构建消息：未经富化的文章，键为 `query`、`sources`、
   `excludeSources`、`sourceTypes`、`excludeSourceTypes`、`languages`、`includeUpdates`。raw 没有 `include`，富化过滤条件会被拒绝
@@ -182,10 +182,10 @@ switch ($frame->kind()) {
 - 用 `EventIdCache` 去重（`add($eventId)` 对新 id 返回 `true`，对重复返回 `false`）。每个流（即每个订阅）一个缓存，并在重连和轮换时
   保留同一个实例：服务器在每次之后都会重发最新的文章，`eventId` 不变。不要在并行的流之间共享缓存：`include` 不同的两个流，同一个
   `eventId` 对应不同的数据。没有 `eventId` 的帧直接交付，无法去重。缓存最多保存 10,000 个 id（`EventIdCache::DEDUPE_CACHE_SIZE`），
-  先忘记最旧的；`new EventIdCache(0)` 关闭去重。更大的容量会被限制为 10,000 并发出警告（传入 PSR-3 `logger` 作为第二个参数时
-  写入该 logger，否则为 `E_USER_WARNING`）。
+  先忘记最旧的；`new EventIdCache(0)` 关闭去重。更大的容量会被限制为 10,000；传入 PSR-3 `logger` 作为第二个参数时会向它写入警告
+  （没有 logger 则静默限制）。
 - 循环规则：每 25 秒发送 `{"action":"ping","t":<epoch ms>}`。60 秒内没有收到任何形式的 pong，则关闭并重连。115 分钟后
-  打开新连接。每次重连后发送相同的订阅。按 `eventId` 去重（见下文）。这些值在 `FinlightConfig` 中
+  打开新连接。每次重连后发送相同的订阅。按 `eventId` 去重（见上文）。这些值在 `FinlightConfig` 中
   （`pingInterval`、`watchdogTimeout`、`rotationInterval`）。
 - 到 115 分钟时，在旧连接仍然打开的情况下建立新连接并订阅，然后关闭旧连接。如果您的套餐已达到连接上限（例如上限为 1），
   旧连接仍被计入，新连接会被拒绝。如果这次连接被拒绝或失败（403、5xx、网络错误），请关闭旧连接，等待它的关闭回复（最多

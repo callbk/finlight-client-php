@@ -177,7 +177,7 @@ switch ($frame->kind()) {
   (`query`, `sources`, `optInSources`, `excludeSources`, `sourceTypes`, `excludeSourceTypes`, `languages`,
   `tickers`, `countries`, `categories`, `hasContent`, `roles`, `minRelevance`, `eventTypes`, `eventDirections`,
   `minImportance`, `sectors`, `companyCountries`, `exchanges`), plus `include` and `includeUpdates`. A key you
-  leave out (or set to `null`) is not sent; `false`, `0` and `[]` are values and are sent. Pass the nonce as the
+  leave out (or set to `null`) is not sent; `false`, `0` and `[]` are values and are sent (an empty `include` is left out). Pass the nonce as the
   second argument. The old names `language` and `excludeEmptyContent` are refused before anything is sent, with
   the text of the contract: `finlight: stream parameter "language": renamed to languages`.
 - `Subscribe::raw([...])` builds the message for `wss://wss.finlight.me/raw`: articles before enrichment, keys
@@ -197,11 +197,11 @@ switch ($frame->kind()) {
   between parallel streams: two streams with different `include` values get the same `eventId` for different
   data. A frame without `eventId` is delivered, there is nothing to dedupe on. The cache holds 10,000 ids
   (`EventIdCache::DEDUPE_CACHE_SIZE`) and forgets the oldest first; `new EventIdCache(0)` turns dedupe off. A
-  larger capacity is capped to 10,000 with a warning (to your PSR-3 logger when you pass one as the second
-  argument, otherwise `E_USER_WARNING`).
+  larger capacity is capped to 10,000, with a warning to your PSR-3 logger when you pass one as the second
+  argument (without a logger the cap is silent).
 - Rules for your loop. Send `{"action":"ping","t":<epoch ms>}` every 25 s. With no pong (either form) for
   60 s, close and reconnect. Open a fresh connection after 115 minutes. After every reconnect send the same
-  subscribe. Drop duplicates by `eventId` (see below). These values are in `FinlightConfig`
+  subscribe. Drop duplicates by `eventId` (see above). These values are in `FinlightConfig`
   (`pingInterval`, `watchdogTimeout`, `rotationInterval`).
 - At 115 minutes, dial the new connection while the old one is still open, subscribe, then close the old
   one. When your plan is at its connection limit (for example a limit of 1), the old connection still counts

@@ -195,6 +195,13 @@ final class ChannelParityTest extends TestCase
         }
     }
 
+    public function testIncludeNullOnRawCountsAsNotSet(): void
+    {
+        self::assertSame(['payloadVersion' => 3, 'clientNonce' => 'n'], json_decode(Subscribe::raw(['include' => null], 'n'), true));
+        $this->expectException(FinlightValidationException::class);
+        Subscribe::raw(['include' => []]);
+    }
+
     public function testRawRefusesEveryEnrichmentFilter(): void
     {
         foreach (array_diff(self::ARTICLE_FILTERS, self::RAW_FILTERS) as $key) {

@@ -47,8 +47,10 @@ additive. Contract kit: 3.1.0-rc.2.
 
 - Dedupe in your loop is by `eventId`, no longer by event, `data.id` and a hash of `data`. A frame without
   `eventId` is delivered.
-- `FinlightConfig::$dedupeCacheSize` defaults to 10000 (was 1000) and is capped at 10000 with a warning (your
-  PSR-3 logger, else `E_USER_WARNING`). 0 still turns dedupe off.
+- `FinlightConfig::$dedupeCacheSize` defaults to 10000 (was 1000) and is capped at 10000, with a warning to your
+  PSR-3 logger if you set one (silent without). 0 still turns dedupe off.
+- `Subscribe::raw(['include' => null])` now counts as not set, like every other `null`; any other `include`
+  value on raw is still refused.
 - `languages: []` and `minRelevance` outside 0 to 1 are refused locally on the stream too, as on search.
 - The JSON key order of the search body follows the contract (filters first, then `from`, `to`, `orderBy`,
   `order`, `limit`, `cursor`, `include`). The order has no meaning to the server.

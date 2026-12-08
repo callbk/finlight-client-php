@@ -174,7 +174,7 @@ switch ($frame->kind()) {
   `optInSources`, `excludeSources`, `sourceTypes`, `excludeSourceTypes`, `languages`, `tickers`, `countries`,
   `categories`, `hasContent`, `roles`, `minRelevance`, `eventTypes`, `eventDirections`, `minImportance`, `sectors`,
   `companyCountries`, `exchanges`). 여기에 `include`와 `includeUpdates`가 더해집니다. 설정하지 않은(또는 `null`인) 키는
-  보내지 않습니다. `false`, `0`, `[]`는 값이므로 전송됩니다. nonce는 두 번째 인자로 넘깁니다. 이전 이름인 `language`와
+  보내지 않습니다. `false`, `0`, `[]`는 값이므로 전송됩니다(빈 `include`는 보내지 않습니다). nonce는 두 번째 인자로 넘깁니다. 이전 이름인 `language`와
   `excludeEmptyContent`는 전송 전에 거부되며, 메시지에 계약서의 문구가 들어갑니다:
   `finlight: stream parameter "language": renamed to languages`.
 - `Subscribe::raw([...])`는 `wss://wss.finlight.me/raw`용 메시지를 만듭니다. 보강 전 기사이며, 키는 `query`, `sources`,
@@ -191,10 +191,10 @@ switch ($frame->kind()) {
   다시 보냅니다. 병렬 스트림끼리 캐시를 공유하면 안 됩니다. `include`가 다른 두 스트림에서는 같은 `eventId`가 서로 다른
   데이터를 가리킵니다. `eventId`가 없는 프레임은 걸러낼 기준이 없으므로 그대로 전달합니다. 캐시는 id를 최대 10,000개
   (`EventIdCache::DEDUPE_CACHE_SIZE`) 보관하고 가장 오래된 것부터 잊습니다. `new EventIdCache(0)`은 중복 제거를 끕니다. 더 큰
-  용량은 10,000으로 제한되고 경고가 나옵니다(두 번째 인자로 PSR-3 `logger`를 넘기면 거기에, 아니면 `E_USER_WARNING`).
+  용량은 10,000으로 제한됩니다. 두 번째 인자로 PSR-3 `logger`를 넘기면 거기에 경고가 나옵니다(없으면 조용히 제한됩니다).
 - 루프 규칙: 25초마다 `{"action":"ping","t":<epoch ms>}`를 보냅니다. 60초 동안 어떤 형식의 pong도 오지 않으면 닫고 다시
   연결합니다. 115분 후에는 새 연결을 엽니다. 다시 연결할 때마다 같은 구독을 보냅니다. `eventId`로
-  중복을 걸러냅니다(아래 참조). 이 값들은 `FinlightConfig`(`pingInterval`, `watchdogTimeout`, `rotationInterval`)에 있습니다.
+  중복을 걸러냅니다(위 참조). 이 값들은 `FinlightConfig`(`pingInterval`, `watchdogTimeout`, `rotationInterval`)에 있습니다.
 - 115분이 되면 이전 연결을 연 채로 새 연결을 열고 구독한 다음 이전 연결을 닫습니다. 요금제가 연결 한도에 도달해
   있으면(예: 한도 1) 이전 연결이 아직 계산되어 새 연결이 거부됩니다. 이 연결이 거부되거나 실패하면(403, 5xx, 네트워크
   오류) 이전 연결을 닫고 그 close 응답을 기다린 뒤(최대 5초) 바로 다시 연결합니다. 이 거부는 보고하지 않습니다. 이

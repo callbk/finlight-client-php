@@ -91,10 +91,13 @@ final class Params
      */
     public static function build(array $fields, array $params, string $channel): array
     {
-        if ($channel === KeyIssues::RAW && array_key_exists('include', $params)) {
+        if ($channel === KeyIssues::RAW && array_key_exists('include', $params) && $params['include'] !== null) {
             throw KeyIssues::rawInclude($params['include']);
         }
         foreach (array_keys($params) as $key) {
+            if ($key === 'include' && $channel === KeyIssues::RAW) {
+                continue; // only a null reaches here (not set)
+            }
             if (!is_string($key) || !array_key_exists($key, $fields)) {
                 throw KeyIssues::error($channel, (string) $key);
             }

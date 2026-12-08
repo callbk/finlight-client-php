@@ -176,7 +176,7 @@ switch ($frame->kind()) {
   `sources`、`optInSources`、`excludeSources`、`sourceTypes`、`excludeSourceTypes`、`languages`、`tickers`、`countries`、
   `categories`、`hasContent`、`roles`、`minRelevance`、`eventTypes`、`eventDirections`、`minImportance`、`sectors`、
   `companyCountries`、`exchanges`）。加えて `include` と `includeUpdates` があります。設定しない（または `null` の）キーは
-  送られません。`false`、`0`、`[]` は値として送られます。nonce は第 2 引数で渡します。旧名の `language` と
+  送られません。`false`、`0`、`[]` は値として送られます（空の `include` は送られません）。nonce は第 2 引数で渡します。旧名の `language` と
   `excludeEmptyContent` は送信前に拒否され、メッセージには契約書の文言が入ります：
   `finlight: stream parameter "language": renamed to languages`。
 - `Subscribe::raw([...])` は `wss://wss.finlight.me/raw` 向けのメッセージを組み立てます。エンリッチ前の記事で、キーは
@@ -193,9 +193,9 @@ switch ($frame->kind()) {
   同じ `eventId` で再送します。並列のストリーム間でキャッシュを共有してはいけません。`include` が異なる 2 つのストリームでは、
   同じ `eventId` が別のデータを指します。`eventId` のないフレームは重複除去できないので、そのまま渡します。キャッシュは最大
   10,000 件の id を保持し（`EventIdCache::DEDUPE_CACHE_SIZE`）、古いものから忘れます。`new EventIdCache(0)` で重複除去をオフにできます。
-  それより大きい容量は 10,000 に制限され、警告が出ます（第 2 引数に PSR-3 の `logger` を渡せばそこへ、なければ `E_USER_WARNING`）。
+  それより大きい容量は 10,000 に制限されます。第 2 引数に PSR-3 の `logger` を渡すとそこへ警告が出ます（なければ黙って制限されます）。
 - ループのルール：25 秒ごとに `{"action":"ping","t":<epoch ms>}` を送ります。60 秒間どちらの形式の pong も来なければ、
-  閉じて再接続します。115 分後に新しい接続を開きます。再接続のたびに同じ購読を送ります。`eventId` で重複を除きます（下記）。これらの値は `FinlightConfig`（`pingInterval`、`watchdogTimeout`、`rotationInterval`）に
+  閉じて再接続します。115 分後に新しい接続を開きます。再接続のたびに同じ購読を送ります。`eventId` で重複を除きます（上記）。これらの値は `FinlightConfig`（`pingInterval`、`watchdogTimeout`、`rotationInterval`）に
   あります。
 - 115 分になったら、古い接続を開いたまま新しい接続を開いて購読し、それから古い接続を閉じます。プランが接続数の上限に
   達している場合（上限 1 など）、古い接続もまだ数えられるため新しい接続は拒否されます。この接続が拒否されたり失敗したり

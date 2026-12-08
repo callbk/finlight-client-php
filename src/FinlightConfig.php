@@ -55,7 +55,7 @@ final class FinlightConfig implements \JsonSerializable
     /** The API key, kept where no dump of the config reaches it; see __get(). */
     private readonly Secret $secret;
 
-    /** Capacity for EventIdCache in your socket loop: 10000 by default, 0 turns dedupe off, more is capped. */
+    /** Capacity for EventIdCache in your socket loop: 10000 by default, 0 turns dedupe off, more is capped (a warning goes to the logger, if any). */
     public readonly int $dedupeCacheSize;
 
     public function __construct(
@@ -127,11 +127,7 @@ final class FinlightConfig implements \JsonSerializable
         }
         if ($dedupeCacheSize > EventIdCache::DEDUPE_CACHE_SIZE) {
             $message = sprintf('finlight: dedupeCacheSize %d is above the maximum; using %d', $dedupeCacheSize, EventIdCache::DEDUPE_CACHE_SIZE);
-            if ($logger !== null) {
-                $logger->warning($message);
-            } else {
-                trigger_error($message, \E_USER_WARNING);
-            }
+            $logger?->warning($message);
             $dedupeCacheSize = EventIdCache::DEDUPE_CACHE_SIZE;
         }
         $this->dedupeCacheSize = $dedupeCacheSize;
