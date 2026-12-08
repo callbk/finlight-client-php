@@ -18,7 +18,7 @@ use Finlight\Internal\Transport;
 final class FinlightClient
 {
     /** The SDK version. The only source of the version number. */
-    public const VERSION = '2.0.0';
+    public const VERSION = '2.1.0';
 
     /** The payloadVersion this SDK speaks on WebSocket and webhooks. */
     public const PAYLOAD_VERSION = 3;
