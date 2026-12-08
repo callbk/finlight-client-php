@@ -53,8 +53,8 @@ final class DecodeTest extends TestCase
                 self::assertNull($article->availableAt);
                 break;
             case 'D-07':
-                self::assertSame('1970-01-01T00:00:00.000Z', $article->publishedAt);
-                self::assertSame('1970-01-01T00:00:00+00:00', $article->publishedAtTime()?->format(\DATE_ATOM));
+                self::assertNull($article->publishedAt);
+                self::assertNull($article->publishedAtTime());
                 self::assertNull($article->summary);
                 self::assertSame([], $article->events);
                 self::assertNull($article->content);

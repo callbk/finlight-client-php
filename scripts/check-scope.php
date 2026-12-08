@@ -3,8 +3,9 @@
 /**
  * R-SCOPE-1: the source has no v1/v2 paths, keys or frames. Searches src/ (not tests/, not
  * conformance/), ignoring case, for /v1/, /v2/, sendArticle, admin_kick and the old keys in any
- * spelling. Every hit must be in the v2 frame fallback (Frame.php, R-WS-1) or in the webhook
- * version check (Webhooks.php, R-HOOK-2).
+ * spelling. Every hit must be in the v2 frame fallback (Frame.php, R-WS-1), in the webhook
+ * version check (Webhooks.php, R-HOOK-2) or in the key error texts (Internal/KeyIssues.php, contract
+ * 2.1 and 3.2).
  */
 
 declare(strict_types=1);
@@ -16,7 +17,7 @@ foreach (['includeContent', 'includeEntities', 'extended', 'pageSize', 'publishD
     $words[] = strtolower($key);   // camelCase and PascalCase
     $words[] = $snake;             // snake_case
 }
-$allowed = ['src/Frame.php', 'src/Webhooks.php'];
+$allowed = ['src/Frame.php', 'src/Webhooks.php', 'src/Internal/KeyIssues.php'];
 $hits = [];
 $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/src', FilesystemIterator::SKIP_DOTS));
 foreach ($iterator as $file) {

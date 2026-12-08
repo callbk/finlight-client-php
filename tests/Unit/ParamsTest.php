@@ -23,11 +23,11 @@ final class ParamsTest extends TestCase
     /** Every search parameter, set. */
     private const ALL_SEARCH = [
         'query' => 'q', 'sources' => ['a'], 'optInSources' => ['b'], 'excludeSources' => ['c'],
-        'sourceTypes' => ['newswire'], 'excludeSourceTypes' => ['blog'], 'from' => '2026-01-01', 'to' => '2026-02-01', 'languages' => ['en'], 'tickers' => ['T'],
+        'sourceTypes' => ['newswire'], 'excludeSourceTypes' => ['blog'], 'languages' => ['en'], 'tickers' => ['T'],
         'countries' => ['US'], 'categories' => ['markets'], 'hasContent' => false, 'roles' => ['target'],
         'minRelevance' => 0, 'eventTypes' => ['mna'], 'eventDirections' => ['positive'],
         'minImportance' => 'low', 'sectors' => ['Energy'], 'companyCountries' => ['US'],
-        'exchanges' => ['XNAS'], 'orderBy' => 'publishedAt', 'order' => 'asc', 'limit' => 1,
+        'exchanges' => ['XNAS'], 'from' => '2026-01-01', 'to' => '2026-02-01', 'orderBy' => 'publishedAt', 'order' => 'asc', 'limit' => 1,
         'cursor' => 'c1', 'include' => ['content', 'companies', 'events'],
     ];
 
@@ -62,7 +62,7 @@ final class ParamsTest extends TestCase
         foreach (self::LEGACY as $key) {
             self::assertStringNotContainsStringIgnoringCase($key, $sent['text']);
         }
-        foreach ([Subscribe::enriched(['include' => ['content'], 'query' => 'q', 'sources' => ['a'], 'excludeSources' => ['b'], 'optInSources' => ['c'], 'language' => 'en', 'tickers' => ['T'], 'countries' => ['US'], 'categories' => ['x'], 'excludeEmptyContent' => true, 'includeUpdates' => true]), Subscribe::raw(['query' => 'q', 'sources' => ['a'], 'excludeSources' => ['b'], 'language' => 'en', 'includeUpdates' => false])] as $frame) {
+        foreach ([Subscribe::enriched(['include' => ['content'], 'query' => 'q', 'sources' => ['a'], 'excludeSources' => ['b'], 'optInSources' => ['c'], 'languages' => ['en'], 'tickers' => ['T'], 'countries' => ['US'], 'categories' => ['x'], 'hasContent' => true, 'includeUpdates' => true]), Subscribe::raw(['query' => 'q', 'sources' => ['a'], 'excludeSources' => ['b'], 'languages' => ['en'], 'includeUpdates' => false])] as $frame) {
             foreach (self::LEGACY as $key) {
                 self::assertStringNotContainsStringIgnoringCase($key, $frame);
             }
@@ -95,7 +95,7 @@ final class ParamsTest extends TestCase
             foreach (['de_DE.UTF-8', 'tr_TR.UTF-8', 'de_DE', 'tr_TR'] as $locale) {
                 setlocale(\LC_ALL, $locale);
                 $sent = $this->search(['minRelevance' => 0.5, 'from' => new \DateTimeImmutable('2026-01-01T00:00:00Z')]);
-                self::assertSame('{"from":"2026-01-01T00:00:00.000Z","minRelevance":0.5}', $sent['text']);
+                self::assertSame('{"minRelevance":0.5,"from":"2026-01-01T00:00:00.000Z"}', $sent['text']);
                 $t = new TestClient();
                 $t->http->push(MockHttpClient::json(200, ['companies' => []]));
                 $t->client->companies->getMany([1, 2]);
@@ -218,7 +218,7 @@ final class ParamsTest extends TestCase
         self::assertSame(3, $frame['payloadVersion']);
         self::assertIsString($frame['clientNonce']);
 
-        foreach (['payloadVersion' => '3', 'clientNonce' => 'x', 'includeContent' => true, 'includeEntities' => true, 'extended' => true, 'action' => 'ping', 'type' => 'ping', 'languages' => ['en']] as $key => $value) {
+        foreach (['payloadVersion' => '3', 'clientNonce' => 'x', 'includeContent' => true, 'includeEntities' => true, 'extended' => true, 'action' => 'ping', 'type' => 'ping', 'from' => 'x', 'language' => 'en'] as $key => $value) {
             try {
                 Subscribe::enriched([$key => $value, 'query' => 'q']);
                 self::fail('not refused: ' . $key);
@@ -226,7 +226,7 @@ final class ParamsTest extends TestCase
                 self::assertSame($key, $e->param());
             }
         }
-        foreach (['include' => ['content'], 'tickers' => ['A'], 'countries' => ['US'], 'optInSources' => ['a'], 'categories' => ['x'], 'excludeEmptyContent' => true] as $key => $value) {
+        foreach (['include' => ['content'], 'tickers' => ['A'], 'countries' => ['US'], 'optInSources' => ['a'], 'categories' => ['x'], 'hasContent' => true] as $key => $value) {
             try {
                 Subscribe::raw([$key => $value]);
                 self::fail('raw accepted ' . $key);

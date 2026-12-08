@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Finlight;
 
 use Finlight\Internal\Json;
+use Finlight\Internal\KeyIssues;
 use Finlight\Internal\Params;
 
 /**
@@ -16,7 +17,8 @@ use Finlight\Internal\Params;
  *
  * The message always carries payloadVersion as the JSON number 3 and a clientNonce. It is built
  * from a fixed list of keys; an unknown key (v2 keys too) throws FinlightValidationException
- * before anything is sent.
+ * before anything is sent, with the issue text of the contract in the message (for example
+ * `renamed to languages`).
  */
 final class Subscribe
 {
@@ -27,28 +29,33 @@ final class Subscribe
     /**
      * Subscribe message for the enriched endpoint (wss://wss.finlight.me).
      *
-     * Keys: include, query, sources, excludeSources, optInSources, language, tickers, countries,
-     * categories, sourceTypes, excludeSourceTypes, excludeEmptyContent, includeUpdates. Without
-     * includeUpdates no article.updated is ever delivered. sourceTypes and excludeSourceTypes take
-     * SourceType values, like search; an unknown value is a VALIDATION_FAILED from the server.
+     * Keys: the 19 filters of search (query, sources, optInSources, excludeSources, sourceTypes,
+     * excludeSourceTypes, languages, tickers, countries, categories, hasContent, roles, minRelevance,
+     * eventTypes, eventDirections, minImportance, sectors, companyCountries, exchanges), include and
+     * includeUpdates. Without includeUpdates no article.updated is ever delivered. Value shapes are
+     * checked as in search; vocabularies (SourceType values, ...) are not: the server answers an
+     * unknown value with VALIDATION_FAILED. A key that is not set is left out (an empty include too); false, 0 and [] are
+     * values and go out. The nonce is the second argument, not a key.
      *
      * @param array<string, mixed> $params
      */
     public static function enriched(array $params, ?string $clientNonce = null): string
     {
-        return self::frame(Params::build(Params::STREAM, $params, 'stream'), $clientNonce);
+        return self::frame(Params::build(Params::STREAM, $params, KeyIssues::STREAM), $clientNonce);
     }
 
     /**
      * Subscribe message for the raw endpoint (wss://wss.finlight.me/raw): articles before
-     * enrichment. Keys: query, sources, excludeSources, sourceTypes, excludeSourceTypes, language,
-     * includeUpdates. There is no include on raw.
+     * enrichment. Keys: query, sources, excludeSources, sourceTypes, excludeSourceTypes, languages,
+     * includeUpdates. Raw takes no include and none of the enrichment filters (optInSources, tickers,
+     * countries, categories, hasContent, roles, minRelevance, eventTypes, eventDirections,
+     * minImportance, sectors, companyCountries, exchanges): they are refused here.
      *
      * @param array<string, mixed> $params
      */
     public static function raw(array $params, ?string $clientNonce = null): string
     {
-        return self::frame(Params::build(Params::RAW_STREAM, $params, 'raw stream'), $clientNonce);
+        return self::frame(Params::build(Params::RAW_STREAM, $params, KeyIssues::RAW), $clientNonce);
     }
 
     /**

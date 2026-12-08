@@ -6,7 +6,55 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 > **Breaking release.** 2.x speaks only the finlight API v3. Stay on 1.x (`finlight/client:^1.0`) for API v2.
 
-## [Unreleased]
+## 2.1.0 (unreleased)
+
+The stream takes the same filters as search. Only the renamed stream filters break; everything else is
+additive. Contract kit: 3.1.0-rc.2.
+
+### Breaking
+
+- `Subscribe::enriched()` and `Subscribe::raw()`: `language` (one string) is now `languages` (a list, `['en']`
+  by default on the server, several languages are delivered live).
+- `Subscribe::enriched()` only: `excludeEmptyContent` is now `hasContent`. Raw never had `excludeEmptyContent`
+  and takes no `hasContent` (raw is delivered before tagging).
+- Why a minor release: since the server update for this release, the v3 stream rejects the old names with
+  `VALIDATION_FAILED` (no aliases), so code with the old names fails at runtime on any SDK version. The SDK now
+  throws `FinlightValidationException` for them before anything is sent, with the issue `renamed to languages`
+  or `renamed to hasContent`.
+
+### Added
+
+- `Subscribe::enriched()` takes all 19 filters of `articles->search()` (`optInSources`, `tickers`, `countries`,
+  `categories`, `hasContent`, `roles`, `minRelevance`, `eventTypes`, `eventDirections`, `minImportance`,
+  `sectors`, `companyCountries`, `exchanges` and the rest). Search and the stream are built from one filter
+  list, `Subscribe::raw()` from its raw subset (`query`, `sources`, `excludeSources`, `sourceTypes`,
+  `excludeSourceTypes`, `languages`).
+- Local key errors use the issue texts of the contract word for word, on search and on both streams:
+  `finlight: stream parameter "language": renamed to languages`, `use include with payloadVersion 3` for the v2
+  switches, `not available on a stream` for `from`, `to`, `orderBy`, `order`, `limit` and `cursor`,
+  `not available on raw: raw is delivered before tagging` for the enrichment filters on raw,
+  `raw delivers the skeleton only: content, events` for `include` on raw, `unknown field` for anything else.
+- `StreamEvent` carries `eventId`, `occurredAt`, `payloadVersion` and `changedFields` of an article frame
+  (`null` when the frame has none). The constructor takes them as optional trailing arguments.
+- `EventIdCache`: the way to dedupe by `eventId` when you run your own socket loop. One cache per stream, the
+  same instance across reconnects and rotation, never shared between parallel streams. `add()` returns `true`
+  for a new id, `false` for a duplicate; FIFO with at most 10000 ids (`EventIdCache::DEDUPE_CACHE_SIZE`); a
+  capacity of 0 turns dedupe off.
+
+### Changed
+
+- Dedupe in your loop is by `eventId`, no longer by event, `data.id` and a hash of `data`. A frame without
+  `eventId` is delivered.
+- `FinlightConfig::$dedupeCacheSize` defaults to 10000 (was 1000) and is capped at 10000, with a warning to your
+  PSR-3 logger if you set one (silent without). 0 still turns dedupe off.
+- `Subscribe::raw(['include' => null])` now counts as not set, like every other `null`; any other `include`
+  value on raw is still refused.
+- `languages: []` and `minRelevance` outside 0 to 1 are refused locally on the stream too, as on search.
+- The JSON key order of the search body follows the contract (filters first, then `from`, `to`, `orderBy`,
+  `order`, `limit`, `cursor`, `include`). The order has no meaning to the server.
+- `publishedAt` is never epoch 0 on the server any more (`firstSeenAt` instead, `null` with neither); the
+  decoder is unchanged.
+- `User-Agent: finlight-client-php/2.1.0` and `x-client-version` 2.1.0.
 
 ## [2.0.0] - 2026-11-29
 
@@ -111,7 +159,6 @@ overlap, so method names, defaults and retry behaviour match across SDKs.
 - WebSocket streaming is deliberately out of scope for this client; use
   webhooks, or one of the SDKs built for long-lived connections.
 
-[Unreleased]: https://github.com/callbk/finlight-client-php/compare/v2.0.0...HEAD
 [2.0.0]: https://github.com/callbk/finlight-client-php/compare/v1.0.1...v2.0.0
 [1.0.1]: https://github.com/callbk/finlight-client-php/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/callbk/finlight-client-php/releases/tag/v1.0.0

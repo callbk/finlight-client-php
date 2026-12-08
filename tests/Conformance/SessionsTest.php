@@ -24,7 +24,7 @@ use PHPUnit\Framework\TestCase;
 final class SessionsTest extends TestCase
 {
     /** Sessions whose client frame no SDK may produce: the builder must refuse it locally. */
-    private const REFUSED_LOCALLY = ['S-06', 'S-07', 'S-08'];
+    private const REFUSED_LOCALLY = ['S-06', 'S-07', 'S-08', 'S-30', 'S-31'];
 
     /**
      * @return array<string, array{string}>
@@ -193,6 +193,9 @@ final class SessionsTest extends TestCase
                 if (isset($step['id'])) {
                     self::assertSame($step['id'], $item['id'], $context);
                 }
+                if (isset($step['eventId'])) {
+                    self::assertSame($step['eventId'], $item['eventId'], $context);
+                }
                 $article = $item['article'];
                 self::assertInstanceOf(\Finlight\Article::class, $article);
                 if ($model->connected && str_contains($where, 'S-17')) {
@@ -207,7 +210,16 @@ final class SessionsTest extends TestCase
             case 'duplicateDropped':
                 $dropped = $of('duplicateDropped');
                 self::assertNotEmpty($dropped, $context);
-                self::assertSame($step['id'], $dropped[count($dropped) - 1]['id']);
+                $last = $dropped[count($dropped) - 1];
+                if (isset($step['id'])) {
+                    self::assertSame($step['id'], $last['id'], $context);
+                }
+                if (isset($step['eventId'])) {
+                    self::assertSame($step['eventId'], $last['eventId'], $context);
+                }
+                if (isset($step['kind'])) {
+                    self::assertSame($step['kind'], $last['kind'], $context);
+                }
                 self::assertSame([], $of('item'), $context);
                 break;
             case 'logOnly':

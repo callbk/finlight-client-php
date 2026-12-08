@@ -139,6 +139,7 @@ This SDK has no WebSocket transport. It builds the messages and decodes the fram
 loop (for example with `ratchet/pawl` or `amphp/websocket-client`):
 
 ```php
+use Finlight\EventIdCache;
 use Finlight\FinlightApiException;
 use Finlight\Frame;
 use Finlight\Subscribe;
@@ -146,16 +147,22 @@ use Finlight\Subscribe;
 $headers = Subscribe::dialHeaders('YOUR_API_KEY');   // lowercase x-api-key; never put the key in the URL
 $subscribe = Subscribe::enriched([
     'query' => 'ticker:NVDA',
+    'languages' => ['en', 'de'],
     'include' => ['companies', 'events'],
     'includeUpdates' => true,
 ]);
+$seen = new EventIdCache();                          // one per stream, created outside your reconnect loop
 // dial wss://wss.finlight.me with $headers, then send $subscribe
 
 $frame = Frame::decode($text);                       // for every text frame you receive
 switch ($frame->kind()) {
     case Frame::CREATED:
     case Frame::UPDATED:
-        echo $frame->event()?->data?->title, "\n";
+        $event = $frame->event();
+        if ($event?->eventId !== null && !$seen->add($event->eventId)) {
+            break;                                   // seen before, for example the replay after a reconnect
+        }
+        echo $event?->data?->title, "\n";
         break;
     case Frame::PREEMPTED:
         echo $frame->preempted()?->reason, "\n";     // connection_limit: stop; quota_exceeded: wait 1 h
@@ -166,17 +173,35 @@ switch ($frame->kind()) {
 }
 ```
 
+- `Subscribe::enriched([...])` takes the 19 filters of `articles->search()` with the same names and shapes
+  (`query`, `sources`, `optInSources`, `excludeSources`, `sourceTypes`, `excludeSourceTypes`, `languages`,
+  `tickers`, `countries`, `categories`, `hasContent`, `roles`, `minRelevance`, `eventTypes`, `eventDirections`,
+  `minImportance`, `sectors`, `companyCountries`, `exchanges`), plus `include` and `includeUpdates`. A key you
+  leave out (or set to `null`) is not sent; `false`, `0` and `[]` are values and are sent (an empty `include` is left out). Pass the nonce as the
+  second argument. The old names `language` and `excludeEmptyContent` are refused before anything is sent, with
+  the text of the contract: `finlight: stream parameter "language": renamed to languages`.
 - `Subscribe::raw([...])` builds the message for `wss://wss.finlight.me/raw`: articles before enrichment, keys
-  `query`, `sources`, `excludeSources`, `sourceTypes`, `excludeSourceTypes`, `language`, `includeUpdates`.
-  There is no `include` on raw.
+  `query`, `sources`, `excludeSources`, `sourceTypes`, `excludeSourceTypes`, `languages`, `includeUpdates`.
+  There is no `include` on raw, and the enrichment filters are refused (`not available on raw: raw is delivered
+  before tagging`).
 - Both streams take `sourceTypes` and `excludeSourceTypes` (`SourceType` values), like search. The SDK does not
   check the values: for an unknown one the server sends `VALIDATION_FAILED` and closes the connection.
 - `Frame::decode()` reads v3 frames and the v2 control frames the server sends before your first subscribe.
   Kinds: `created`, `updated`, `other` (an event this SDK does not know, skip it), `admitted`, `pong`,
-  `preempted`, `error`.
+  `preempted`, `error`. An article item (`$frame->event()`) also carries `eventId`, `occurredAt`,
+  `payloadVersion` and, on `article.updated`, `changedFields`, as the frame sent them (`null` when the frame
+  has none).
+- Dedupe with `EventIdCache` (`add($eventId)` returns `true` for a new id and `false` for a duplicate). Keep one
+  cache per stream, which means per subscription, and keep the same instance across reconnects and rotation:
+  the server replays the newest article after each of them, with the same `eventId`. Never share a cache
+  between parallel streams: two streams with different `include` values get the same `eventId` for different
+  data. A frame without `eventId` is delivered, there is nothing to dedupe on. The cache holds 10,000 ids
+  (`EventIdCache::DEDUPE_CACHE_SIZE`) and forgets the oldest first; `new EventIdCache(0)` turns dedupe off. A
+  larger capacity is capped to 10,000, with a warning to your PSR-3 logger when you pass one as the second
+  argument (without a logger the cap is silent).
 - Rules for your loop. Send `{"action":"ping","t":<epoch ms>}` every 25 s. With no pong (either form) for
   60 s, close and reconnect. Open a fresh connection after 115 minutes. After every reconnect send the same
-  subscribe. Drop duplicates by event, `data.id` and a hash of `data`. These values are in `FinlightConfig`
+  subscribe. Drop duplicates by `eventId` (see above). These values are in `FinlightConfig`
   (`pingInterval`, `watchdogTimeout`, `rotationInterval`).
 - At 115 minutes, dial the new connection while the old one is still open, subscribe, then close the old
   one. When your plan is at its connection limit (for example a limit of 1), the old connection still counts
@@ -321,7 +346,7 @@ $client = new FinlightClient(new FinlightConfig(
 | `pingInterval`, `watchdogTimeout`, `rotationInterval` | 25 s, 60 s, 115 min | for your socket loop |
 | `reconnectBaseDelay`, `reconnectMaxDelay`, `longBackoff` | 1 s, 30 s, 60 s | for your socket loop |
 | `quotaReconnect`, `quotaReconnectInterval` | on, 1 h | for your socket loop |
-| `searchFailedThreshold`, `dedupeCacheSize` | 5, 1000 | for your socket loop |
+| `searchFailedThreshold`, `dedupeCacheSize` | 5, 10000 | for your socket loop; `dedupeCacheSize` is the capacity for `EventIdCache`, at most 10000 (more is capped with a warning), 0 turns dedupe off |
 | `maxMessageBytes`, `connectTimeout` | 32 MiB, 30 s | for your socket loop |
 | `logger` | silent | PSR-3 |
 | `clock` | system clock | PSR-20; a clock with `sleep()` is used for the waits |
@@ -341,7 +366,8 @@ to stdout and installs no handlers.
 
 ## Data notes
 
-- Old articles can carry `publishedAt` `"1970-01-01T00:00:00.000Z"`. It is delivered as sent.
+- `publishedAt` is never epoch 0 any more: when the source gives no usable time, the server sends the
+  `firstSeenAt` value, and `null` when the article has neither. It is delivered as sent.
 - Empty texts come as `null` (`summary`, `content`).
 - Articles tagged before roles existed have `role` and `relevance` `null` and `events` `[]`.
 - `articles->get($id)` answers 404 for articles indexed before ids existed. Use `getByLink()`.
@@ -365,6 +391,7 @@ The full guide is on [docs.finlight.me](https://docs.finlight.me/migration/v2-to
 | `includeContent`, `includeEntities` | `'include' => ['content', 'companies', 'events']` |
 | `OrderBy::PublishDate`, `SortOrder::Desc` (enums) | `'orderBy' => 'publishedAt'`, `'order' => 'desc'` (strings) |
 | `language` | `languages` (a list) |
+| `excludeEmptyContent` | `hasContent` (true keeps only articles with content) |
 | `$article->publishDate`, `createdAt`, `revisedDate` (DateTime) | `publishedAt`, `firstSeenAt`, `revisedAt` (strings), `publishedAtTime()` |
 | `$article->images` | `$article->media[]->url` |
 | `$article->source` (string) | `$article->source->domain` |

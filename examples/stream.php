@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/_client.php';
 
+use Finlight\EventIdCache;
 use Finlight\FinlightApiException;
 use Finlight\Frame;
 use Finlight\Subscribe;
@@ -30,13 +31,18 @@ $subscribe = Subscribe::enriched([
 ]);
 printf("subscribe: %s\n", $subscribe);
 
+// One EventIdCache per stream, created outside your reconnect loop and kept across reconnects.
+$seen = new EventIdCache();
+
 // 3. Decode what the server sends. Ping {"action":"ping","t":<ms>} every 25 s yourself.
 $received = [
     '{"action":"pong","t":1,"serverNow":1795467845123}',
     '{"event":"connection.admitted","payloadVersion":3,"data":{"leaseId":"l-1","serverNow":1795467845123,"clientNonce":"c-1"}}',
-    '{"event":"article.created","payloadVersion":3,"data":{"id":"a1","link":"https://news.example.com/1","source":{"domain":"news.example.com","type":null},"title":"First","companies":[]}}',
+    '{"eventId":"evt_1","event":"article.created","occurredAt":"2026-09-18T12:03:05.123Z","payloadVersion":3,"data":{"id":"a1","link":"https://news.example.com/1","source":{"domain":"news.example.com","type":null},"title":"First","companies":[]}}',
     '{"event":"connection.draining","payloadVersion":3,"data":{}}',
-    '{"event":"article.updated","payloadVersion":3,"data":{"id":"a1","link":"https://news.example.com/1","source":{"domain":"news.example.com","type":null},"title":"First, updated","companies":[]}}',
+    // The same eventId again: what the server replays after a reconnect.
+    '{"eventId":"evt_1","event":"article.created","occurredAt":"2026-09-18T12:03:05.123Z","payloadVersion":3,"data":{"id":"a1","link":"https://news.example.com/1","source":{"domain":"news.example.com","type":null},"title":"First","companies":[]}}',
+    '{"eventId":"evt_2","event":"article.updated","occurredAt":"2026-09-18T12:10:00.000Z","payloadVersion":3,"changedFields":["title"],"data":{"id":"a1","link":"https://news.example.com/1","source":{"domain":"news.example.com","type":null},"title":"First, updated","companies":[]}}',
     '{"event":"connection.preempted","payloadVersion":3,"data":{"reason":"connection_limit","newLeaseId":"l-2","timestamp":1795467845999}}',
 ];
 
@@ -47,8 +53,13 @@ foreach ($received as $text) {
     switch ($frame->kind()) {
         case Frame::CREATED:
         case Frame::UPDATED:
-            $article = $frame->event()?->data;
-            if ($article === null) {
+            $event = $frame->event();
+            $article = $event?->data;
+            if ($event === null || $article === null) {
+                break;
+            }
+            if ($event->eventId !== null && !$seen->add($event->eventId)) {
+                printf("dropped a duplicate: %s\n", $event->eventId);
                 break;
             }
             $lastSeenAt = $article->availableAt ?? $article->firstSeenAt ?? $lastSeenAt;

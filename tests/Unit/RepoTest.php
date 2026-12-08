@@ -19,7 +19,7 @@ final class RepoTest extends TestCase
     private const PUBLIC = [
         'AdmittedInfo', 'Article', 'ArticlePage', 'ArticleSource', 'ArticlesService', 'CacheInfo', 'Company',
         'CompaniesService', 'CompanyList', 'CompanyRecord', 'CompanyRole', 'ConnectionErrorCode',
-        'CursorInvalidException', 'CursorMismatchException', 'EventDirection', 'EventTag', 'EventType',
+        'CursorInvalidException', 'CursorMismatchException', 'EventDirection', 'EventIdCache', 'EventTag', 'EventType',
         'FieldIssue', 'FinlightApiException', 'FinlightClient', 'FinlightConfig', 'FinlightDecodeException',
         'FinlightException', 'FinlightNetworkException', 'FinlightTimeoutException', 'FinlightValidationException',
         'ForbiddenException', 'Frame', 'Importance', 'IncludeBlock', 'InternalServerException', 'Listing', 'Media',
@@ -59,7 +59,7 @@ final class RepoTest extends TestCase
 
     public function testVersionIsOneSourceAndTheChangelogStartsWithIt(): void
     {
-        self::assertSame('2.0.0', FinlightClient::VERSION);
+        self::assertSame('2.1.0', FinlightClient::VERSION);
         $changelog = (string) file_get_contents(Kit::root() . '/CHANGELOG.md');
         self::assertMatchesRegularExpression('/^## \[?2\.0\.0\]?/m', $changelog);
         self::assertStringContainsString('**Breaking release.**', explode('## [1.0.1]', $changelog)[0]);

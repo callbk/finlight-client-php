@@ -6,6 +6,7 @@ namespace Finlight;
 
 use Finlight\Internal\Decode;
 use Finlight\Internal\Json;
+use Finlight\Internal\KeyIssues;
 use Finlight\Internal\Params;
 use Finlight\Internal\Transport;
 
@@ -38,7 +39,7 @@ final class ArticlesService
      */
     public function search(array $params = []): ArticlePage
     {
-        $body = Params::build(Params::SEARCH, $params, 'search');
+        $body = Params::build(Params::SEARCH, $params, KeyIssues::SEARCH);
 
         return $this->page($body);
     }
@@ -52,7 +53,7 @@ final class ArticlesService
      */
     public function searchAll(array $params = [], ?int $maxPages = null): SearchAllResult
     {
-        $body = Params::build(Params::SEARCH, $params, 'search');
+        $body = Params::build(Params::SEARCH, $params, KeyIssues::SEARCH);
         $limit = $maxPages ?? $this->maxPages;
         if ($limit < 1) {
             throw new FinlightValidationException('finlight: maxPages must be at least 1', 'maxPages');

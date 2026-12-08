@@ -138,6 +138,7 @@ $sources = $client->sources->list();
 `amphp/websocket-client`）向けにメッセージを組み立て、フレームを読み取ります。
 
 ```php
+use Finlight\EventIdCache;
 use Finlight\FinlightApiException;
 use Finlight\Frame;
 use Finlight\Subscribe;
@@ -145,16 +146,22 @@ use Finlight\Subscribe;
 $headers = Subscribe::dialHeaders('YOUR_API_KEY');   // lowercase x-api-key; never put the key in the URL
 $subscribe = Subscribe::enriched([
     'query' => 'ticker:NVDA',
+    'languages' => ['en', 'de'],
     'include' => ['companies', 'events'],
     'includeUpdates' => true,
 ]);
+$seen = new EventIdCache();                          // one per stream, created outside your reconnect loop
 // dial wss://wss.finlight.me with $headers, then send $subscribe
 
 $frame = Frame::decode($text);                       // for every text frame you receive
 switch ($frame->kind()) {
     case Frame::CREATED:
     case Frame::UPDATED:
-        echo $frame->event()?->data?->title, "\n";
+        $event = $frame->event();
+        if ($event?->eventId !== null && !$seen->add($event->eventId)) {
+            break;                                   // seen before, for example the replay after a reconnect
+        }
+        echo $event?->data?->title, "\n";
         break;
     case Frame::PREEMPTED:
         echo $frame->preempted()?->reason, "\n";     // connection_limit: stop; quota_exceeded: wait 1 h
@@ -165,16 +172,30 @@ switch ($frame->kind()) {
 }
 ```
 
+- `Subscribe::enriched([...])` は `articles->search()` の 19 個のフィルターを、同じ名前と形式で受け付けます（`query`、
+  `sources`、`optInSources`、`excludeSources`、`sourceTypes`、`excludeSourceTypes`、`languages`、`tickers`、`countries`、
+  `categories`、`hasContent`、`roles`、`minRelevance`、`eventTypes`、`eventDirections`、`minImportance`、`sectors`、
+  `companyCountries`、`exchanges`）。加えて `include` と `includeUpdates` があります。設定しない（または `null` の）キーは
+  送られません。`false`、`0`、`[]` は値として送られます（空の `include` は送られません）。nonce は第 2 引数で渡します。旧名の `language` と
+  `excludeEmptyContent` は送信前に拒否され、メッセージには契約書の文言が入ります：
+  `finlight: stream parameter "language": renamed to languages`。
 - `Subscribe::raw([...])` は `wss://wss.finlight.me/raw` 向けのメッセージを組み立てます。エンリッチ前の記事で、キーは
-  `query`、`sources`、`excludeSources`、`sourceTypes`、`excludeSourceTypes`、`language`、`includeUpdates` です。
-  raw には `include` がありません。
+  `query`、`sources`、`excludeSources`、`sourceTypes`、`excludeSourceTypes`、`languages`、`includeUpdates` です。
+  raw には `include` がなく、エンリッチ用のフィルターは拒否されます（`not available on raw: raw is delivered before tagging`）。
 - どちらのストリームも、検索と同じく `sourceTypes` と `excludeSourceTypes`（`SourceType` の値）を受け付けます。SDK は
   値を検査しません。未知の値ならサーバーが `VALIDATION_FAILED` を送り、接続を閉じます。
 - `Frame::decode()` は v3 のフレームと、最初の購読前にサーバーが送る v2 形式の制御フレームを読み取ります。種類：`created`、
   `updated`、`other`（この SDK が知らないイベント。読み飛ばしてください）、`admitted`、`pong`、`preempted`、`error`。
+  記事アイテム（`$frame->event()`）は `eventId`、`occurredAt`、`payloadVersion`、`article.updated` では `changedFields` も持ち、
+  フレームに書かれていたままの値です（フレームになければ `null`）。
+- `EventIdCache` で重複を除きます（`add($eventId)` は新しい id なら `true`、重複なら `false` を返します）。キャッシュはストリーム
+  （購読）ごとに 1 つ持ち、再接続とローテーションをまたいで同じインスタンスを保ってください。サーバーはそのたびに最新の記事を
+  同じ `eventId` で再送します。並列のストリーム間でキャッシュを共有してはいけません。`include` が異なる 2 つのストリームでは、
+  同じ `eventId` が別のデータを指します。`eventId` のないフレームは重複除去できないので、そのまま渡します。キャッシュは最大
+  10,000 件の id を保持し（`EventIdCache::DEDUPE_CACHE_SIZE`）、古いものから忘れます。`new EventIdCache(0)` で重複除去をオフにできます。
+  それより大きい容量は 10,000 に制限されます。第 2 引数に PSR-3 の `logger` を渡すとそこへ警告が出ます（なければ黙って制限されます）。
 - ループのルール：25 秒ごとに `{"action":"ping","t":<epoch ms>}` を送ります。60 秒間どちらの形式の pong も来なければ、
-  閉じて再接続します。115 分後に新しい接続を開きます。再接続のたびに同じ購読を送ります。イベント、`data.id`、`data` の
-  ハッシュで重複を除きます。これらの値は `FinlightConfig`（`pingInterval`、`watchdogTimeout`、`rotationInterval`）に
+  閉じて再接続します。115 分後に新しい接続を開きます。再接続のたびに同じ購読を送ります。`eventId` で重複を除きます（上記）。これらの値は `FinlightConfig`（`pingInterval`、`watchdogTimeout`、`rotationInterval`）に
   あります。
 - 115 分になったら、古い接続を開いたまま新しい接続を開いて購読し、それから古い接続を閉じます。プランが接続数の上限に
   達している場合（上限 1 など）、古い接続もまだ数えられるため新しい接続は拒否されます。この接続が拒否されたり失敗したり
@@ -316,7 +337,7 @@ $client = new FinlightClient(new FinlightConfig(
 | `pingInterval`、`watchdogTimeout`、`rotationInterval` | 25 秒、60 秒、115 分 | ソケットループ用 |
 | `reconnectBaseDelay`、`reconnectMaxDelay`、`longBackoff` | 1 秒、30 秒、60 秒 | ソケットループ用 |
 | `quotaReconnect`、`quotaReconnectInterval` | 有効、1 時間 | ソケットループ用 |
-| `searchFailedThreshold`、`dedupeCacheSize` | 5、1000 | ソケットループ用 |
+| `searchFailedThreshold`、`dedupeCacheSize` | 5、10000 | ソケットループ用 |
 | `maxMessageBytes`、`connectTimeout` | 32 MiB、30 秒 | ソケットループ用 |
 | `logger` | 出力なし | PSR-3 |
 | `clock` | システム時計 | PSR-20。`sleep()` を持つ時計は待ち時間に使われます |
@@ -335,7 +356,7 @@ PSR-3 の `logger` を渡すと SDK の動作を確認できます。渡さな�
 
 ## Data notes
 
-- 古い記事の `publishedAt` は `"1970-01-01T00:00:00.000Z"` のことがあります。送られたまま届きます。
+- `publishedAt` は epoch 0 にならなくなりました。ソースに使える時刻がなければサーバーが `firstSeenAt` の値を送り、どちらもなければ `null` です。送られたまま届きます。
 - 空のテキストは `null` で届きます（`summary`、`content`）。
 - ロール導入前にタグ付けされた記事は、`role` と `relevance` が `null`、`events` が `[]` です。
 - id 導入前にインデックスされた記事では、`articles->get($id)` が 404 になります。`getByLink()` を使ってください。
@@ -358,6 +379,7 @@ PSR-3 の `logger` を渡すと SDK の動作を確認できます。渡さな�
 | `includeContent`、`includeEntities` | `'include' => ['content', 'companies', 'events']` |
 | `OrderBy::PublishDate`、`SortOrder::Desc`（列挙型） | `'orderBy' => 'publishedAt'`、`'order' => 'desc'`（文字列） |
 | `language` | `languages`（リスト） |
+| `excludeEmptyContent` | `hasContent`（`true` で本文のある記事だけ） |
 | `$article->publishDate`、`createdAt`、`revisedDate`（DateTime） | `publishedAt`、`firstSeenAt`、`revisedAt`（文字列）、`publishedAtTime()` |
 | `$article->images` | `$article->media[]->url` |
 | `$article->source`（文字列） | `$article->source->domain` |
