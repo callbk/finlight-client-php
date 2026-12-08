@@ -59,8 +59,7 @@ foreach ($received as $text) {
                 break;
             }
             if ($event->eventId !== null && !$seen->add($event->eventId)) {
-                printf("dropped a duplicate: %s
-", $event->eventId);
+                printf("dropped a duplicate: %s\n", $event->eventId);
                 break;
             }
             $lastSeenAt = $article->availableAt ?? $article->firstSeenAt ?? $lastSeenAt;
